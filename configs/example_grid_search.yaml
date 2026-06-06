@@ -1,0 +1,116 @@
+# ProLong 数据配比实验 - 网格搜索示例
+# 用法: python -m mix_harness.cli run --config configs/example_grid_search.yaml
+
+experiment:
+  name: "grid_search_128k_v1"
+  output_dir: "experiments/grid_search_128k_v1"
+  description: "Grid search over 5 data sources for 128K long-context training"
+
+model:
+  model_name_or_path: "models/Meta-Llama-3-8B-Instruct"
+  tokenizer_name: "models/Meta-Llama-3-8B-Instruct"
+  config_overrides: "rope_theta=16000000"
+
+# 数据集别名 -> MDS 路径（相对于项目根目录）
+datasets:
+  finepdfs_edu: "datasets/finepdfs_edu_sampled_5b_llama3_mds"
+  ultrafineweb: "datasets/1000010000042800000_2_ultrafineweb_5b_mds"
+  paper_codes: "datasets/paper_with_codes_5b_mds"
+  nextlong: "datasets/nextlong_opensource_1000010000033400000_1_5b_mds"
+  longmit: "datasets/longmit_10000200020132_856_5b_mds"
+
+training_defaults:
+  per_device_train_batch_size: 1
+  global_batch_size: 128
+  learning_rate: 8e-6
+  min_lr_ratio: 0.1
+  lr_scheduler_type: "cosine"
+  warmup_ratio: 0.1
+  bf16: true
+  per_device_max_tokens: 131072
+  seq_parallel_size: 8
+  fsdp_strategy: 1
+  gradient_checkpointing: true
+  num_gpus: 8
+  num_nodes: 1
+  seed: 42
+  wandb_project: "prolong_mix_search"
+  wandb_mode: "offline"
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  weight_decay: 0.1
+  max_grad_norm: 1.0
+  dataloader_num_workers: 1
+  cuda_empty_cache: true
+
+strategy:
+  type: "grid"
+  mixes:
+    # 配比1: PDF/学术重
+    - name: "pdf_heavy"
+      ratios:
+        finepdfs_edu: 0.35
+        ultrafineweb: 0.15
+        paper_codes: 0.30
+        nextlong: 0.10
+        longmit: 0.10
+
+    # 配比2: Web数据重
+    - name: "web_heavy"
+      ratios:
+        finepdfs_edu: 0.10
+        ultrafineweb: 0.50
+        paper_codes: 0.10
+        nextlong: 0.15
+        longmit: 0.15
+
+    # 配比3: 均衡
+    - name: "balanced"
+      ratios:
+        finepdfs_edu: 0.20
+        ultrafineweb: 0.20
+        paper_codes: 0.20
+        nextlong: 0.20
+        longmit: 0.20
+
+    # 配比4: 长文本重 (nextlong + longmit)
+    - name: "long_heavy"
+      ratios:
+        finepdfs_edu: 0.15
+        ultrafineweb: 0.15
+        paper_codes: 0.10
+        nextlong: 0.30
+        longmit: 0.30
+
+    # 配比5: 代码/论文重
+    - name: "code_paper"
+      ratios:
+        finepdfs_edu: 0.15
+        ultrafineweb: 0.10
+        paper_codes: 0.45
+        nextlong: 0.15
+        longmit: 0.15
+
+stages:
+  proxy:
+    enabled: true
+    max_steps: 300
+    save_steps: 300
+    logging_steps: 1
+    metric: "avg_loss_last_n"
+    avg_last_n_steps: 50
+    top_n: 3
+
+  full:
+    enabled: true
+    max_steps: 5000
+    save_steps: 500
+    logging_steps: 1
+
+  helmet:
+    enabled: true
+    tasks: ["recall", "rag", "rerank", "cite", "longqa", "summ", "icl"]
+    chat_template: true
+    seed: 42
+    checkpoint: "final"
+    helmet_dir: "helmet"

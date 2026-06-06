@@ -1,0 +1,54 @@
+# ===== 数据 =====
+datasets/
+data/
+*.mds
+*.jsonl
+*.parquet
+*.arrow
+
+# ===== 训练产物 =====
+checkpoints/
+outputs/
+runs/
+wandb/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+
+# ===== 训练日志 =====
+run_*.log
+*.log
+slurm-*.out
+nohup.out
+
+# ===== 打包/分发产物 =====
+*.tar.gz
+*.tar
+*.zip
+
+# ===== Python 缓存 =====
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ===== 虚拟环境 =====
+.venv/
+venv/
+env/
+
+# ===== 编辑器/系统 =====
+.vscode/
+.idea/
+.DS_Store
+
+# ===== 例外（确保模板脚本被保留） =====
+!train_*.sh
+!run_*.sh
+!*.py
+!configs/**

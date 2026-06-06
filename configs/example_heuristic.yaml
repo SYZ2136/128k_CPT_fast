@@ -1,0 +1,82 @@
+# ProLong 数据配比实验 - 启发式迭代示例
+# 用法: python -m mix_harness.cli run --config configs/example_heuristic.yaml
+#
+# 从均衡配比出发，每轮跑 proxy 训练后，自动调整各数据源的权重:
+# - 增加导致 loss 更低的数据源权重
+# - 减少其他数据源权重
+# - 迭代 max_iterations 轮收敛到最优配比
+
+experiment:
+  name: "heuristic_128k_v1"
+  output_dir: "experiments/heuristic_128k_v1"
+  description: "Heuristic iterative search starting from balanced mix"
+
+model:
+  model_name_or_path: "models/Meta-Llama-3-8B-Instruct"
+  tokenizer_name: "models/Meta-Llama-3-8B-Instruct"
+  config_overrides: "rope_theta=16000000"
+
+datasets:
+  finepdfs_edu: "datasets/finepdfs_edu_sampled_5b_llama3_mds"
+  ultrafineweb: "datasets/1000010000042800000_2_ultrafineweb_5b_mds"
+  paper_codes: "datasets/paper_with_codes_5b_mds"
+  nextlong: "datasets/nextlong_opensource_1000010000033400000_1_5b_mds"
+  longmit: "datasets/longmit_10000200020132_856_5b_mds"
+
+training_defaults:
+  per_device_train_batch_size: 1
+  global_batch_size: 128
+  learning_rate: 8e-6
+  min_lr_ratio: 0.1
+  lr_scheduler_type: "cosine"
+  warmup_ratio: 0.1
+  bf16: true
+  per_device_max_tokens: 131072
+  seq_parallel_size: 8
+  fsdp_strategy: 1
+  gradient_checkpointing: true
+  num_gpus: 8
+  num_nodes: 1
+  seed: 42
+  wandb_project: "prolong_mix_search"
+  wandb_mode: "offline"
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  weight_decay: 0.1
+  max_grad_norm: 1.0
+  cuda_empty_cache: true
+
+strategy:
+  type: "heuristic"
+  initial_mix:
+    finepdfs_edu: 0.20
+    ultrafineweb: 0.20
+    paper_codes: 0.20
+    nextlong: 0.20
+    longmit: 0.20
+  adjustment_step: 0.05      # 每轮调整步长
+  max_iterations: 6           # 最大迭代轮数
+  metric: "final_loss"
+  direction: "minimize"
+  min_proportion: 0.05        # 任何数据源最低占比
+  max_proportion: 0.60        # 任何数据源最高占比
+
+stages:
+  proxy:
+    enabled: true
+    max_steps: 300
+    save_steps: 300
+    logging_steps: 1
+    metric: "avg_loss_last_n"
+    avg_last_n_steps: 50
+    top_n: 2                  # 每轮选出 top 2 进入下一阶段
+
+  full:
+    enabled: true
+    max_steps: 5000
+    save_steps: 500
+
+  helmet:
+    enabled: true
+    tasks: ["recall", "rag", "longqa", "summ"]  # 用部分 task 加速评估
+    checkpoint: "final"
